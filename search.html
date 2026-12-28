@@ -64,6 +64,7 @@
       <a href="quiz.html">Swachhata Hi Seva</a>
       <a href="ewaste.html">E-Waste Collection</a>
       <a href="special-campaign.html">Special Campaign 6</a>
+      <a href="exam-prep.html">Exam Prep Karo</a>
       <a href="search.html" class="active">Search School</a>
       <div class="nav-dropdown">
         <a href="summary.html" class="dropdown-toggle">Reports <span class="caret">&#9662;</span></a>
@@ -74,6 +75,7 @@
           <a href="quiz-summary.html">Swachhata Hi Seva Summary</a>
           <a href="ewaste-summary.html">E-Waste Summary</a>
           <a href="special-campaign-summary.html">Special Campaign 6 Summary</a>
+          <a href="exam-prep-summary.html">Exam Prep Karo Summary</a>
         </div>
       </div>
     </nav>
@@ -105,7 +107,7 @@
 <script src="assets/site.js?v=4"></script>
 <script>
 const CAT_LABEL = { G: 'Government', A: 'Aided', P: 'Private' };
-let NOTIF = {}, PLANT = {}, QUIZ = {}, EWASTE = {}, CAMPAIGN = {};
+let NOTIF = {}, PLANT = {}, QUIZ = {}, EWASTE = {}, CAMPAIGN = {}, EXAMPREP = {};
 
 function normUdise(v) {
   return String(v).trim().split('.')[0].replace(/^0+/, '');
@@ -128,6 +130,7 @@ function renderResult(u) {
   const q = QUIZ[u];
   const e = EWASTE[u];
   const sc = CAMPAIGN[u];
+  const ep = EXAMPREP[u];
 
   document.getElementById('result').innerHTML = `
     <div class="school-card">
@@ -195,6 +198,15 @@ function renderResult(u) {
           ` : '<span>No Special Campaign 6 record for this school.</span>'}
         </div>
       </div>
+      <div class="status-card">
+        <h3>Exam Prep Karo</h3>
+        ${yn(!!ep && ep.s === 1)}
+        <div class="stat-list">
+          ${ep ? `
+            <span>Learners Linked <b>${fmt(ep.learners)}</b></span>
+          ` : '<span>No Exam Prep Karo record for this school.</span>'}
+        </div>
+      </div>
     </div>`;
 }
 
@@ -207,12 +219,13 @@ function doSearch() {
 }
 
 (async function () {
-  const [notifData, plantData, quizData, ewasteData, campaignData, summary] = await Promise.all([
+  const [notifData, plantData, quizData, ewasteData, campaignData, examPrepData, summary] = await Promise.all([
     loadJSON('data/notification.json'),
     loadJSON('data/plantation.json'),
     loadJSON('data/quiz.json'),
     loadJSON('data/ewaste.json'),
     loadJSON('data/special-campaign.json'),
+    loadJSON('data/exam-prep.json'),
     loadJSON('data/summary.json'),
   ]);
   notifData.forEach(r => { NOTIF[r.u] = r; });
@@ -220,6 +233,7 @@ function doSearch() {
   quizData.forEach(r => { QUIZ[r.u] = r; });
   ewasteData.forEach(r => { EWASTE[r.u] = r; });
   campaignData.forEach(r => { CAMPAIGN[r.u] = r; });
+  examPrepData.forEach(r => { EXAMPREP[r.u] = r; });
 
   document.getElementById('lastUpdated').textContent = `| Data updated ${summary.generated}`;
   document.getElementById('updateBar').textContent = `Last Data updated ${summary.generated}`;

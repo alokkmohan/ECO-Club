@@ -231,6 +231,8 @@ if os.path.exists(summary_path):
         summary['ewaste'] = existing['ewaste']
     if 'specialCampaign' in existing:
         summary['specialCampaign'] = existing['specialCampaign']
+    if 'examPrep' in existing:
+        summary['examPrep'] = existing['examPrep']
 
 with open(summary_path, 'w', encoding='utf-8') as f:
     json.dump(summary, f, ensure_ascii=False, separators=(',', ':'))
