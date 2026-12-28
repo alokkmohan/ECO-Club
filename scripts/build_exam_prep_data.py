@@ -1,28 +1,26 @@
 """
 Regenerate data/exam-prep.json and the 'examPrep' section of data/summary.json
-from the Exam Prep Karo District Report workbook, matched against the ECO
-Club secondary school master list. Every Secondary school
-(Government/Aided/Private) is included, whether or not it has registered on
-the Exam Prep Karo portal, so the report can show both Registered and
-Pending schools (like Notification/Plantation/Quiz/E-Waste).
+from the Exam Prep Karo console export, matched by UDISE against the
+Government/Aided/Private secondary school master list. Onboarded schools that
+are not in the master list (KV, JNV, others) are kept as their own categories,
+so the totals agree with the console.
 
 Usage:
-    python build_exam_prep_data.py <path-to-master-data-folder> <path-to-exam-prep-xlsx>
+    python build_exam_prep_data.py <master-data-folder> <exam-prep-folder>
 
-The master-data folder must contain:
-    Secondary School List .xlsx   (sheets: Govt Schools, Aided Schools , UP Board Private School)
-The exam-prep file must be the Exam_Prep_Karo_District_Report.xlsx export
-(sheet: Registered, columns: UDISE (11-Digit), Learners Linked, ...).
+The exam-prep folder must contain:
+    *.csv                 newest one is used (School, UDISE, District, Type, Status, Learners linked)
+    state_insights.json   learner figures shown only on the console's State insights page
 """
 import pandas as pd
-import json, re, os, sys
+import glob, json, re, os, sys
 
 if len(sys.argv) < 3:
     print(__doc__)
     sys.exit(1)
 
 BASE = sys.argv[1]
-EXAM_PREP_PATH = sys.argv[2]
+EXAM_PREP_DIR = sys.argv[2]
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data')
 os.makedirs(OUT, exist_ok=True)
 
@@ -47,8 +45,14 @@ def norm_dist(v):
     return DISTRICT_MAP.get(n, n)
 
 print("Loading Exam Prep Karo data...")
-reg = pd.read_excel(EXAM_PREP_PATH, sheet_name='Registered')
-reg['U'] = reg['UDISE (11-Digit)'].apply(norm_udise)
+csv_path = max(glob.glob(os.path.join(EXAM_PREP_DIR, '*.csv')), key=os.path.getmtime)
+print(f"Export: {os.path.basename(csv_path)}")
+reg = pd.read_csv(csv_path, dtype=str)
+reg['U'] = reg['UDISE'].apply(norm_udise)
+reg['learners'] = pd.to_numeric(reg['Learners linked'].str.replace(',', '')).fillna(0).astype(int)
+reg = reg.drop_duplicates(subset='U', keep='first')
+with open(os.path.join(EXAM_PREP_DIR, 'state_insights.json'), encoding='utf-8') as f:
+    console = json.load(f)
 
 print("Loading school master...")
 govt  = pd.read_excel(os.path.join(BASE, 'Secondary School List .xlsx'), sheet_name='Govt Schools')
@@ -86,32 +90,64 @@ def build_pool(govt, aided, priv):
 pool = build_pool(govt, aided, priv)
 print(f"Secondary school pool (Govt+Aided+Private, madarsa excluded): {len(pool):,}")
 
-reg_by_udise = reg.drop_duplicates(subset='U', keep='first').set_index('U')
-learners_by_udise = reg_by_udise['Learners Linked'].to_dict()
-
-pool['learners'] = pool['UDISE_norm'].map(learners_by_udise).fillna(0).astype(int)
+master_total = len(pool)
+pool['learners'] = pool['UDISE_norm'].map(reg.set_index('U')['learners']).fillna(0).astype(int)
 pool['s'] = pool['UDISE_norm'].isin(set(reg['U'])).astype(int)
 
-exam_prep_records = [{
-    'd': r.District, 'c': r.Category, 'n': r._1, 'u': r.UDISE_norm,
-    's': int(r.s), 'learners': int(r.learners),
-} for r in pool.itertuples(index=False)]
+# Most rows in the export have no district, so take it from the UDISE district digits.
+district_by_prefix = pool.groupby(pool['UDISE_norm'].str[:3])['District'].agg(lambda s: s.value_counts().index[0])
+outside = reg[~reg['U'].isin(set(pool['UDISE_norm']))]
+outside = pd.DataFrame({
+    'District': outside['U'].str[:3].map(district_by_prefix),
+    'School Name': outside['School'].str.strip(),
+    'UDISE_norm': outside['U'],
+    'Category': outside['Type'].isin(['KV', 'JNV']).map({True: 'K', False: 'O'}),
+    'learners': outside['learners'],
+    's': 1,
+})
+if outside['District'].isna().any():
+    sys.exit(f"No district for UDISE: {outside.loc[outside['District'].isna(), 'UDISE_norm'].tolist()}")
+schools = pd.concat([pool, outside], ignore_index=True)
 
+records = [{
+    'd': d, 'c': c, 'n': n, 'u': u, 's': int(s), 'learners': int(l),
+} for d, c, n, u, s, l in schools[['District', 'Category', 'School Name', 'UDISE_norm', 's', 'learners']].itertuples(index=False)]
 with open(os.path.join(OUT, 'exam-prep.json'), 'w', encoding='utf-8') as f:
-    json.dump(exam_prep_records, f, ensure_ascii=False, separators=(',', ':'))
-print(f"exam-prep.json: {len(exam_prep_records):,} secondary school records")
+    json.dump(records, f, ensure_ascii=False, separators=(',', ':'))
+print(f"exam-prep.json: {len(records):,} records")
 
-registered = pool[pool['s'] == 1]
+def counts(rows):
+    on = rows[rows['s'] == 1]
+    return {
+        'onboarded': int(len(on)),
+        'withLearners': int((on['learners'] > 0).sum()),
+        'learners': int(on['learners'].sum()),
+    }
+
+def in_list(rows):
+    return int(rows['Category'].isin(['G', 'A', 'P']).sum())
+
+by_type = [{'key': k, 'inList': in_list(g), **counts(g)}
+           for k in 'GAPKO' for g in [schools[schools['Category'] == k]]]
+by_district = [{
+    'district': d, 'inList': in_list(g), **counts(g),
+    **{k: int(((g['Category'] == k) & (g['s'] == 1)).sum()) for k in 'GAPKO'},
+} for d, g in schools.groupby('District')]
+
+total = counts(schools)
 exam_prep_summary = {
-    'totalSchools': int(len(pool)),
-    'registeredSchools': int(len(registered)),
-    'pendingSchools': int(len(pool) - len(registered)),
-    'totalLearnersLinked': int(registered['learners'].sum()),
-    'schoolsWithLearners': int((registered['learners'] > 0).sum()),
-    'govtSchools': int((registered['Category'] == 'G').sum()),
-    'aidedSchools': int((registered['Category'] == 'A').sum()),
-    'privSchools': int((registered['Category'] == 'P').sum()),
+    'asOf': pd.Timestamp.fromtimestamp(os.path.getmtime(csv_path)).strftime('%d %b %Y, %I:%M %p'),
+    'masterSchools': master_total,
+    'masterOnboarded': int(pool['s'].sum()),
+    **total,
+    'noLearners': total['onboarded'] - total['withLearners'],
+    'districtsOnboarded': sum(r['onboarded'] > 0 for r in by_district),
+    'districts': len(by_district),
+    'byType': by_type,
+    'byDistrict': by_district,
+    'console': console,
 }
+assert total['onboarded'] == len(reg) and total['learners'] == int(reg['learners'].sum())
 
 summary_path = os.path.join(OUT, 'summary.json')
 with open(summary_path, encoding='utf-8') as f:
@@ -120,4 +156,4 @@ summary['examPrep'] = exam_prep_summary
 with open(summary_path, 'w', encoding='utf-8') as f:
     json.dump(summary, f, ensure_ascii=False, separators=(',', ':'))
 print("summary.json updated with 'examPrep' section")
-print(exam_prep_summary)
+print({k: v for k, v in exam_prep_summary.items() if k not in ('byDistrict', 'console')})

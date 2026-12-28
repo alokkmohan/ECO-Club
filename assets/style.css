@@ -115,12 +115,14 @@ a { color: inherit; }
 
 @media (max-width: 640px) {
   .topnav .inner {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "brand logo"
       "meta meta"
       "nav nav";
   }
+  .topnav .brand { font-size: 16px; white-space: normal; }
+  .topnav .gov-logo { height: 28px; }
   .topnav nav { justify-content: flex-start; }
   .topnav-updated { border-left: none; padding-left: 0; }
   .nav-dropdown .dropdown-menu { position: static; box-shadow: none; margin-top: 2px; display: none; }

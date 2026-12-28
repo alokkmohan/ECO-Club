@@ -6,10 +6,15 @@
 <title>Exam Prep Karo Summary | Samagra Reports Uttar Pradesh</title>
 <meta name="description" content="District-wise Exam Prep Karo portal registration summary for Secondary schools, Uttar Pradesh.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-<link rel="stylesheet" href="assets/style.css?v=3">
+<link rel="stylesheet" href="assets/style.css?v=4">
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<style>
+  #dataTable thead th { white-space: normal; padding: 9px 9px; vertical-align: bottom; }
+  #dataTable tbody td, #dataTable tfoot td { padding: 9px 9px !important; }
+  #dataTable td.name { min-width: 120px; }
+</style>
 </head>
 <body>
 
@@ -25,7 +30,7 @@
       <a href="special-campaign.html">Special Campaign 6</a>
       <a href="exam-prep.html">Exam Prep Karo</a>
       <a href="search.html">Search School</a>
-      <div class="nav-dropdown open">
+      <div class="nav-dropdown">
         <a href="summary.html" class="dropdown-toggle active">Reports <span class="caret">&#9662;</span></a>
         <div class="dropdown-menu">
           <a href="summary.html">District Summary</a>
@@ -47,7 +52,7 @@
   <header class="page">
     <p class="eyebrow">District-wise summary</p>
     <h1>Exam Prep Karo — Summary</h1>
-    <p class="dek">District-wise Exam Prep Karo portal registration for Secondary schools (Government, Aided and Private, matched against the ECO Club master list), sorted by learners linked, high to low.</p>
+    <p class="dek">Schools onboarded, coverage and learners linked in every district. Click a column to sort, or a district to see its schools.</p>
   </header>
 
   <div class="kpi-row" id="kpis"></div>
@@ -74,10 +79,15 @@
         <tr>
           <th data-key="rank" class="num">#</th>
           <th data-key="district">District</th>
-          <th data-key="schools" class="num">Schools Registered</th>
-          <th data-key="govtSchools" class="num">Govt</th>
-          <th data-key="aidedSchools" class="num">Aided</th>
-          <th data-key="privSchools" class="num">Private</th>
+          <th data-key="inList" class="num">Schools in List</th>
+          <th data-key="onboarded" class="num">Onboarded</th>
+          <th data-key="coverage" class="num">Coverage %</th>
+          <th data-key="G" class="num">Govt</th>
+          <th data-key="A" class="num">Aided</th>
+          <th data-key="P" class="num">Private</th>
+          <th data-key="other" class="num">KV / JNV / Other</th>
+          <th data-key="withLearners" class="num">With Learners</th>
+          <th data-key="noLearners" class="num">No Learners</th>
           <th data-key="learners" class="num">Learners Linked</th>
         </tr>
       </thead>
@@ -87,7 +97,7 @@
   </div>
 
   <footer class="note">
-    <strong>Reading this table.</strong> Scope is Secondary schools only that registered on the Exam Prep Karo portal — matched by UDISE code against the ECO Club Government/Aided/Private secondary school master list. Sorted by Learners Linked, high to low, by default.
+    <strong>Reading this table.</strong> Coverage is the share of Government, Aided and Private schools in the list that are onboarded. KV, JNV and other schools are outside that list, so they count in Onboarded but not in Coverage.
   </footer>
 </div>
 
@@ -99,132 +109,71 @@ let sortKey = 'learners';
 let sortDir = -1;
 let query = '';
 
+const COLS = [["inList", "Schools in List"], ["onboarded", "Onboarded"], ["coverage", "Coverage %"], ["G", "Govt"], ["A", "Aided"], ["P", "Private"], ["other", "KV / JNV / Other"], ["withLearners", "With Learners"], ["noLearners", "No Learners"], ["learners", "Learners Linked"]];
+const show = (key, v) => key === 'coverage' ? v.toFixed(1) + '%' : fmt(v);
+
+function totals(rows, label) {
+  const r = { district: label };
+  COLS.forEach(([k]) => { r[k] = rows.reduce((a, x) => a + x[k], 0); });
+  r.coverage = r.inList ? (r.G + r.A + r.P) / r.inList * 100 : 0;
+  return r;
+}
+
 function render() {
-  let rows = ROWS.filter(r => r.district.toLowerCase().includes(query));
-  rows.sort((a, b) => {
-    const av = a[sortKey], bv = b[sortKey];
-    if (typeof av === 'string') return av.localeCompare(bv) * sortDir;
-    return (av - bv) * sortDir;
-  });
-  VISIBLE = rows;
-
-  const tbody = document.getElementById('tbody');
-  if (!rows.length) {
-    tbody.innerHTML = `<tr class="empty-row"><td colspan="7">No district matches "${query}".</td></tr>`;
-  } else {
-    tbody.innerHTML = rows.map((r, i) => `
-      <tr>
-        <td class="num">${i + 1}</td>
-        <td class="name">${titleCase(r.district)}</td>
-        <td class="num">${fmt(r.schools)}</td>
-        <td class="num">${fmt(r.govtSchools)}</td>
-        <td class="num">${fmt(r.aidedSchools)}</td>
-        <td class="num">${fmt(r.privSchools)}</td>
-        <td class="num">${fmt(r.learners)}</td>
-      </tr>`).join('');
-  }
-
-  const t = totalsRows();
-  const renderFoot = (row, style) => `
-    <tr style="font-weight:700;${style}">
-      <td></td>
-      <td style="padding:12px 14px;">${row[1]}</td>
-      <td class="num" style="padding:12px 14px;">${fmt(row[2])}</td>
-      <td class="num" style="padding:12px 14px;">${fmt(row[3])}</td>
-      <td class="num" style="padding:12px 14px;">${fmt(row[4])}</td>
-      <td class="num" style="padding:12px 14px;">${fmt(row[5])}</td>
-      <td class="num" style="padding:12px 14px;">${fmt(row[6])}</td>
-    </tr>`;
-  document.getElementById('tfoot').innerHTML =
-    renderFoot(t.total, 'background:var(--accent-soft);') +
-    renderFoot(t.grand, 'background:var(--accent);color:#fff;');
-
+  VISIBLE = ROWS.filter(r => r.district.toLowerCase().includes(query)).sort((a, b) =>
+    (sortKey === 'district' ? a.district.localeCompare(b.district) : a[sortKey] - b[sortKey]) * sortDir);
+  document.getElementById('tbody').innerHTML = VISIBLE.length ? VISIBLE.map((r, i) => `
+    <tr>
+      <td class="num">${i + 1}</td>
+      <td class="name"><a href="exam-prep.html?district=${encodeURIComponent(r.district)}#list">${titleCase(r.district)}</a></td>
+      ${COLS.map(([k]) => `<td class="num">${show(k, r[k])}</td>`).join('')}
+    </tr>`).join('') : `<tr class="empty-row"><td colspan="${COLS.length + 2}">No district matches this search.</td></tr>`;
+  const t = totals(VISIBLE, query ? `Total (${VISIBLE.length} districts)` : 'Uttar Pradesh');
+  document.getElementById('tfoot').innerHTML = `<tr style="font-weight:700;background:var(--accent-soft);"><td></td><td style="padding:12px 14px;">${t.district}</td>${COLS.map(([k]) => `<td class="num" style="padding:12px 14px;">${show(k, t[k])}</td>`).join('')}</tr>`;
   document.querySelectorAll('thead th[data-key]').forEach(th => {
-    th.classList.toggle('sorted', th.dataset.key === sortKey);
-    const ex = th.querySelector('.arrow'); if (ex) ex.remove();
-    if (th.dataset.key === sortKey) {
-      const span = document.createElement('span');
-      span.className = 'arrow'; span.textContent = sortDir === 1 ? '▲' : '▼';
-      th.appendChild(span);
-    }
+    const active = th.dataset.key === sortKey;
+    th.classList.toggle('sorted', active);
+    const old = th.querySelector('.arrow'); if (old) old.remove();
+    if (active) th.insertAdjacentHTML('beforeend', `<span class="arrow">${sortDir === 1 ? '▲' : '▼'}</span>`);
   });
 }
 
-function totalsRows() {
-  const sum = (arr, key) => arr.reduce((a, r) => a + r[key], 0);
-  const keys = ['schools', 'govtSchools', 'aidedSchools', 'privSchools', 'learners'];
-  const row = (arr, label) => ['', label, ...keys.map(k => sum(arr, k))];
-  return {
-    total: row(VISIBLE, `Total (${VISIBLE.length} districts)`),
-    grand: row(ROWS, `Grand Total (all ${ROWS.length} districts)`),
-  };
-}
+const exportHead = ['#', 'District', ...COLS.map(c => c[1])];
+const exportRows = value => [...VISIBLE.map((r, i) => [i + 1, titleCase(r.district), ...COLS.map(([k]) => value(k, r[k]))]),
+  (t => ['', t.district, ...COLS.map(([k]) => value(k, t[k]))])(totals(VISIBLE, 'Total'))];
 
 function downloadExcel() {
-  const t = totalsRows();
-  const aoa = [
-    ['#', 'District', 'Schools Registered', 'Govt', 'Aided', 'Private', 'Learners Linked'],
-    ...VISIBLE.map((r, i) => [i + 1, titleCase(r.district), r.schools, r.govtSchools, r.aidedSchools, r.privSchools, r.learners]),
-    t.total,
-    t.grand,
-  ];
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = [{ wch: 5 }, { wch: 24 }, { wch: 16 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 14 }];
+  const ws = XLSX.utils.aoa_to_sheet([exportHead, ...exportRows((k, v) => k === 'coverage' ? Number(v.toFixed(1)) : v)]);
+  ws['!cols'] = [5, 24, ...COLS.map(() => 14)].map(wch => ({ wch }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Exam Prep Karo Summary');
-  XLSX.writeFile(wb, 'ECO_Club_UP_ExamPrepKaro_Summary.xlsx');
+  XLSX.writeFile(wb, 'Samagra_UP_Exam_Prep_Karo_Summary.xlsx');
 }
 
 function downloadPDF() {
-  const t = totalsRows();
-  const fmtRow = r => [r[0], r[1], fmt(r[2]), fmt(r[3]), fmt(r[4]), fmt(r[5]), fmt(r[6])];
-  const { jsPDF } = window.jspdf;
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'pt' });
+  const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'pt' });
   doc.setFontSize(14);
-  doc.text('ECO Club | Exam Prep Karo — Summary', 40, 40);
-  doc.setFontSize(9);
-  doc.setTextColor(100);
-  doc.text(`Generated ${new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' })}`, 40, 56);
+  doc.text('Samagra Reports | Exam Prep Karo, district summary', 40, 40);
+  doc.setFontSize(9); doc.setTextColor(100);
+  doc.text(document.getElementById('updateBar').textContent, 40, 56);
   doc.autoTable({
-    startY: 70,
-    head: [['#', 'District', 'Schools Registered', 'Govt', 'Aided', 'Private', 'Learners Linked']],
-    body: VISIBLE.map((r, i) => [i + 1, titleCase(r.district), fmt(r.schools), fmt(r.govtSchools), fmt(r.aidedSchools), fmt(r.privSchools), fmt(r.learners)]),
-    foot: [fmtRow(t.total), fmtRow(t.grand)],
-    styles: { fontSize: 8, cellPadding: 4 },
-    headStyles: { fillColor: [31, 78, 121] },
-    footStyles: { fillColor: [230, 240, 230], textColor: [0, 0, 0], fontStyle: 'bold' },
-    margin: { left: 40, right: 40 },
+    startY: 70, head: [exportHead], body: exportRows(show),
+    styles: { fontSize: 7.5, cellPadding: 3 }, headStyles: { fillColor: [18, 39, 90] }, margin: { left: 40, right: 40 },
   });
-  doc.save('ECO_Club_UP_ExamPrepKaro_Summary.pdf');
+  doc.save('Samagra_UP_Exam_Prep_Karo_Summary.pdf');
 }
 
 (async function () {
-  const [examPrep, s] = await Promise.all([loadJSON('data/exam-prep.json'), loadJSON('data/summary.json')]);
-  document.getElementById('lastUpdated').textContent = `| Data updated ${s.generated}`;
-  document.getElementById('updateBar').textContent = `Last Data updated ${s.generated}`;
+  const s = await loadJSON('data/summary.json');
+  const ep = s.examPrep;
+  document.getElementById('lastUpdated').textContent = `| Data updated ${ep.asOf}`;
+  document.getElementById('updateBar').textContent = `Last Data updated ${ep.asOf}`;
+  ROWS = ep.byDistrict.map(d => ({ ...d, coverage: (d.G + d.A + d.P) / d.inList * 100, other: d.K + d.O, noLearners: d.onboarded - d.withLearners }));
 
-  const byDist = {};
-  examPrep.forEach(r => {
-    if (r.s !== 1) return;
-    if (!byDist[r.d]) byDist[r.d] = { district: r.d, schools: 0, govtSchools: 0, aidedSchools: 0, privSchools: 0, learners: 0 };
-    const d = byDist[r.d];
-    d.schools++;
-    d.learners += r.learners;
-    if (r.c === 'G') d.govtSchools++;
-    else if (r.c === 'A') d.aidedSchools++;
-    else if (r.c === 'P') d.privSchools++;
-  });
-  ROWS = Object.values(byDist);
-
-  const ep = s.examPrep || {};
-  document.getElementById('kpis').innerHTML = `
-    <div class="kpi done"><div class="label">Schools Registered</div><div class="value">${fmt(ep.registeredSchools || 0)}</div></div>
-    <div class="kpi done"><div class="label">Learners Linked</div><div class="value">${fmt(ep.totalLearnersLinked || 0)}</div></div>
-    <div class="kpi"><div class="label">Schools w/ Learners</div><div class="value">${fmt(ep.schoolsWithLearners || 0)}</div></div>
-    <div class="kpi"><div class="label">Government</div><div class="value">${fmt(ep.govtSchools || 0)}</div></div>
-    <div class="kpi"><div class="label">Aided</div><div class="value">${fmt(ep.aidedSchools || 0)}</div></div>
-    <div class="kpi"><div class="label">Private</div><div class="value">${fmt(ep.privSchools || 0)}</div></div>
-  `;
+  document.getElementById('kpis').innerHTML = [
+    ['Schools onboarded', ep.onboarded, 'done'], ['Learners linked', ep.learners, 'done'],
+    ['Schools with learners', ep.withLearners, ''], ['Schools with no learners', ep.noLearners, 'pending'],
+  ].map(([l, v, c]) => `<div class="kpi ${c}"><div class="label">${l}</div><div class="value">${fmt(v)}</div></div>`).join('');
 
   document.querySelectorAll('thead th[data-key]').forEach(th => {
     th.addEventListener('click', () => {
