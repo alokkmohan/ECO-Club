@@ -33,13 +33,15 @@
 
   .share-bar { display: flex; gap: 3px; height: 14px; margin-bottom: 14px; }
   .share-bar i { display: block; border-radius: 4px; }
-  .share-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 12px; }
+  .share-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 12px; }
   .share-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; color: var(--ink); font: inherit; text-align: left; cursor: pointer; box-shadow: var(--shadow); }
   .share-card:hover { border-color: var(--type-c); }
   .share-card .name { display: flex; align-items: center; gap: 8px; font-weight: 700; }
-  .share-card .name::before { content: ""; width: 11px; height: 11px; border-radius: 3px; background: var(--type-c); }
+  .share-card .name::before { content: ""; width: 11px; height: 11px; border-radius: 3px; background: var(--type-c); flex-shrink: 0; }
   .share-card .num { font-size: 29px; font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
-  .share-card .sub { font-size: 13.5px; color: var(--muted); }
+  .share-card .sub { font-size: 13.5px; color: var(--muted); line-height: 1.4; }
+  .share-card .sub-schools { font-size: 13px; color: var(--muted); margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .share-card .sub-schools b { color: var(--ink); }
   .share-note { font-size: 14px; color: var(--muted); margin: 0 0 32px; }
 
   .sec { font-size: 21px; margin: 0 0 4px; }
@@ -60,7 +62,7 @@
   .rank-row b { text-align: right; font-variant-numeric: tabular-nums; }
   .rank-card .more { display: inline-block; margin-top: 10px; font-weight: 700; font-size: 14px; color: var(--accent-ink); }
   @media (max-width: 960px) { .hero-top { grid-template-columns: 1fr 1fr; } .hero-boxes { grid-template-columns: 1fr 1fr; } .rank-grid { grid-template-columns: 1fr; } .share-grid { grid-template-columns: 1fr 1fr; } }
-  @media (max-width: 460px) { .hero { padding: 20px 16px; } .hero .num { font-size: 26px; } .rank-row { grid-template-columns: 105px 1fr 74px; } }
+  @media (max-width: 460px) { .hero { padding: 20px 16px; } .hero .num { font-size: 26px; } .rank-row { grid-template-columns: 105px 1fr 74px; } .share-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -105,7 +107,7 @@
   <section class="hero" id="hero" aria-label="State totals"></section>
 
   <h2 class="sec">Learners by school type</h2>
-  <p class="sec-sub">Where the learners linked to a school study. Click a type to see its schools.</p>
+  <p class="sec-sub">Government, Aided and Private schools from the State list. Click a type to see its schools.</p>
   <div id="shares"></div>
 
   <h2 class="sec">Schools by type</h2>
@@ -294,21 +296,24 @@ function renderHero(ep) {
 
 function renderShares(ep) {
   const get = k => ep.byType.find(t => t.key === k);
-  const kv = get('K'), other = get('O');
   const groups = [
-    { name: 'Government', cat: 'G', color: 'var(--type-govt)', n: get('G').learners, on: get('G').withLearners },
-    { name: 'Aided', cat: 'A', color: 'var(--type-aided)', n: get('A').learners, on: get('A').withLearners },
-    { name: 'Private', cat: 'P', color: 'var(--type-private)', n: get('P').learners, on: get('P').withLearners },
-    { name: 'Other', cat: 'KO', color: 'var(--warn)', n: kv.learners + other.learners, on: kv.withLearners + other.withLearners },
+    { name: 'Government', cat: 'G', color: 'var(--type-govt)', t: get('G') },
+    { name: 'Aided', cat: 'A', color: 'var(--type-aided)', t: get('A') },
+    { name: 'Private', cat: 'P', color: 'var(--type-private)', t: get('P') },
   ];
+  const listedLearners = groups.reduce((a, g) => a + g.t.learners, 0);
+  const listedWith = groups.reduce((a, g) => a + g.t.withLearners, 0);
+  const listedOn = groups.reduce((a, g) => a + g.t.onboarded, 0);
+  const kv = get('K'), other = get('O');
   el('shares').innerHTML = `
-    <div class="share-bar" aria-hidden="true">${groups.map(g => `<i style="flex:${g.n};background:${g.color}"></i>`).join('')}</div>
+    <div class="share-bar" aria-hidden="true">${groups.map(g => `<i style="flex:${g.t.learners};background:${g.color}"></i>`).join('')}</div>
     <div class="share-grid">${groups.map(g => `
       <button type="button" class="share-card" style="--type-c:${g.color}" data-category="${g.cat}" data-status="with">
-        <div class="name">${g.name}</div><div class="num">${fmt(g.n)}</div>
-        <div class="sub">${pct(g.n, ep.learners)} of linked learners, from ${fmt(g.on)} schools</div>
+        <div class="name">${g.name}</div><div class="num">${fmt(g.t.learners)}</div>
+        <div class="sub">${pct(g.t.learners, listedLearners)} of listed-school learners</div>
+        <div class="sub-schools"><b>${fmt(g.t.withLearners)}</b> with learners &middot; ${fmt(g.t.onboarded)} onboarded</div>
       </button>`).join('')}</div>
-    <p class="share-note">Other is KV / JNV (${fmt(kv.learners)}) plus schools outside the list (${fmt(other.learners)}). Another ${fmt(ep.console.learnersRegistered - ep.learners)} registered learners are not linked to any school, so their school type is not known.</p>`;
+    <p class="share-note">Listed schools total: ${fmt(listedLearners)} learners from ${fmt(listedWith)} schools (${fmt(listedOn)} of ${fmt(ep.masterSchools)} onboarded). Outside this list: KV / JNV (${fmt(kv.learners)} learners) and other schools (${fmt(other.learners)} learners), shown in the table below. Another ${fmt(ep.console.learnersRegistered - ep.learners)} registered learners are not linked to any school.</p>`;
   el('shares').querySelectorAll('button').forEach(b => b.addEventListener('click', () => showInList(b.dataset)));
 }
 
@@ -323,7 +328,7 @@ function renderTypes(ep) {
       <td class="num">${fmt(t.onboarded - t.withLearners)}</td>
       <td class="num">${fmt(t.learners)}</td>
     </tr>`).join('');
-  el('typeFoot').innerHTML = `<tr><td>Uttar Pradesh</td><td class="num">${fmt(ep.masterSchools)}</td><td class="num">${fmt(ep.onboarded)}</td><td>${pct(ep.masterOnboarded, ep.masterSchools)} of the list</td><td class="num">${fmt(ep.withLearners)}</td><td class="num">${fmt(ep.noLearners)}</td><td class="num">${fmt(ep.learners)}</td></tr>`;
+  el('typeFoot').innerHTML = `<tr><td>Uttar Pradesh</td><td class="num">${fmt(ep.masterSchools)}</td><td class="num">${fmt(ep.onboarded)}</td><td>${pct(ep.masterOnboarded, ep.masterSchools)} <small style="font-weight:400;color:var(--muted)">(${fmt(ep.masterOnboarded)} of ${fmt(ep.masterSchools)} listed)</small></td><td class="num">${fmt(ep.withLearners)}</td><td class="num">${fmt(ep.noLearners)}</td><td class="num">${fmt(ep.learners)}</td></tr>`;
 }
 
 function renderRanks(ep) {
